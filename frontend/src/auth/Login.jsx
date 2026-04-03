@@ -1,13 +1,20 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useUser } from '../context/UserContext';
+
+const API_URL = 'http://localhost:5000';
 
 function Login() {
+  const navigate = useNavigate();
+  const { login } = useUser();
   const [formData, setFormData] = useState({
     email: '',
     password: '',
   });
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
 
   const validate = () => {
     const newErrors = {};
@@ -30,15 +37,70 @@ function Login() {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
-    // TODO: Call login API
-    console.log('Login payload:', { email: formData.email, password: formData.password });
+
+    setIsLoading(true);
+    setErrors({});
+    setSuccessMessage('');
+
+    try {
+      const response = await fetch(`${API_URL}/api/users/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          email: formData.email,
+          password: formData.password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setErrors({ submit: data.message || 'Login failed' });
+        console.error('Login error:', data);
+        return;
+      }
+
+      // Fetch current user data
+      try {
+        const userResponse = await fetch(`${API_URL}/api/users/current-user`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+        });
+
+        const userData = await userResponse.json();
+
+        if (userResponse.ok && userData.data?.user) {
+          login(userData.data.user);
+        }
+      } catch (userError) {
+        console.error('Error fetching user data:', userError);
+      }
+
+      setSuccessMessage('✅ Login successful! Redirecting...');
+      console.log('User logged in:', data);
+      
+      setTimeout(() => {
+        navigate('/');
+      }, 1500);
+    } catch (error) {
+      console.error('Login error:', error);
+      setErrors({ submit: error.message || 'An error occurred during login' });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -57,6 +119,20 @@ function Login() {
 
         {/* Card */}
         <div className="bg-primary/80 backdrop-blur-sm border border-secondary rounded-2xl p-8 shadow-xl">
+          {/* Success Message */}
+          {successMessage && (
+            <div className="mb-4 p-3 bg-green-500/20 border border-green-500 text-green-300 rounded-lg text-sm">
+              {successMessage}
+            </div>
+          )}
+
+          {/* Error Message */}
+          {errors.submit && (
+            <div className="mb-4 p-3 bg-red-500/20 border border-red-500 text-red-300 rounded-lg text-sm">
+              {errors.submit}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Email */}
             <div>
@@ -133,9 +209,14 @@ function Login() {
             {/* Submit */}
             <button
               type="submit"
-              className="w-full py-2.5 bg-secondary hover:bg-secondary/90 text-accent font-semibold rounded-lg transition focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-transparent"
+              disabled={isLoading}
+              className={`w-full py-2.5 font-semibold rounded-lg transition focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-transparent ${
+                isLoading
+                  ? 'bg-gray-500 cursor-not-allowed text-gray-400'
+                  : 'bg-secondary hover:bg-secondary/90 text-accent'
+              }`}
             >
-              Sign In
+              {isLoading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
 

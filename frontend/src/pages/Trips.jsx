@@ -1,30 +1,12 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import TripModal from '../modals/TripModal';
 
+const API_URL = 'http://localhost:5000';
+
 /* ── Vehicle & driver catalog ── */
 const _TRIP_VEHICLES = ['Tata Prima', 'Ashok Leyland 4825', 'Eicher Pro 3015', 'BharatBenz 3523R', 'Volvo FMX', 'Tata Winger Cargo', 'Mahindra Supro Maxitruck', 'Ashok Leyland Dost+', 'Maruti Suzuki Eeco Cargo', 'Force Traveller Delivery Van', 'Hero HF Deluxe', 'Bajaj CT 110', 'TVS XL100', 'Honda Shine', 'Suzuki Access 125'];
 const _DRIVERS = ['Arjun Mehta', 'Priya Sharma', 'Vikram Singh', 'Neha Gupta', 'Ravi Kumar', 'Anita Desai', 'Suresh Patel', 'Meera Nair', 'Kiran Joshi', 'Deepak Rao', 'Sanjay Verma', 'Kavitha Reddy', 'Manoj Tiwari', 'Pooja Mishra', 'Rahul Sharma', 'Sunita Yadav', 'Amit Chauhan', 'Lakshmi Iyer', 'Naveen Shetty', 'Divya Pillai'];
 const _TST = ['Draft', 'Dispatched', 'Completed', 'Cancelled'];
-
-const TRIPS_DATA = Array.from({ length: 100 }, (_, i) => {
-  const st = _TST[i % 4];
-  const vIdx = i % 15;
-  const isTruck = vIdx < 5;
-  const isVan = vIdx >= 5 && vIdx < 10;
-  const baseOdo = 10000 + ((i * 3571) % 90000);
-  const dispDate = new Date(2026, 1, 21 - (i % 60));
-  return {
-    id: i + 1,
-    vehicleId: _TRIP_VEHICLES[vIdx],
-    driverId: _DRIVERS[i % 20],
-    cargoWeight: isTruck ? 8000 + ((i * 571) % 18000) : isVan ? 300 + ((i * 71) % 1700) : 10 + ((i * 13) % 180),
-    status: st,
-    startOdometer: st === 'Dispatched' || st === 'Completed' ? baseOdo : null,
-    finalOdometer: st === 'Completed' ? baseOdo + 500 + ((i * 113) % 2000) : null,
-    dispatchedAt: st === 'Dispatched' || st === 'Completed' ? dispDate.toISOString() : null,
-    completedAt: st === 'Completed' ? new Date(dispDate.getTime() + (24 + (i * 7) % 72) * 3600000).toISOString() : null,
-  };
-});
 
 const STATUS_STYLES = {
   Draft: 'bg-gray-500/20 text-gray-300',
@@ -66,11 +48,14 @@ const SortIcon = () => (
 function Trips() {
   const [search, setSearch] = useState('');
   const [tripModalOpen, setTripModalOpen] = useState(false);
-  const [trips, setTrips] = useState(TRIPS_DATA);
+  const [trips, setTrips] = useState([]);
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
   const [showSortDropdown, setShowSortDropdown] = useState(false);
   const [statusFilter, setStatusFilter] = useState([]);
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
+  const [isLoadingTrip, setIsLoadingTrip] = useState(false);
+  const [isLoadingTrips, setIsLoadingTrips] = useState(true);
+  const [error, setError] = useState('');
 
   const sortRef = useRef(null);
   const filterRef = useRef(null);
@@ -98,19 +83,91 @@ function Trips() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleAddTrip = (formData) => {
-    const newTrip = {
-      id: trips.length > 0 ? Math.max(...trips.map((t) => t.id)) + 1 : 1,
-      vehicleId: formData.vehicleId,
-      driverId: formData.driverId,
-      cargoWeight: Number(formData.cargoWeight),
-      status: 'Draft',
-      startOdometer: formData.startOdometer ? Number(formData.startOdometer) : null,
-      finalOdometer: null,
-      dispatchedAt: null,
-      completedAt: null,
-    };
-    setTrips((prev) => [newTrip, ...prev]);
+  // Fetch trips on mount
+  useEffect(() => {
+    fetchTrips();
+  }, []);
+
+  const fetchTrips = async () => {
+    try {
+      setIsLoadingTrips(true);
+      const response = await fetch(`${API_URL}/api/trips`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.data?.trips) {
+        setTrips(data.data.trips);
+        setError('');
+      } else {
+        console.error('Failed to fetch trips:', data);
+        setTrips([]);
+      }
+    } catch (err) {
+      console.error('Error fetching trips:', err);
+      setTrips([]);
+    } finally {
+      setIsLoadingTrips(false);
+    }
+  };
+
+  const handleAddTrip = async (formData) => {
+    try {
+      setIsLoadingTrip(true);
+      setError('');
+
+      const response = await fetch(`${API_URL}/api/trips`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          vehicleId: formData.vehicleId,
+          driverId: formData.driverId,
+          startRegion: formData.startRegion,
+          endRegion: formData.endRegion,
+          cargoWeight: Number(formData.cargoWeight),
+          startOdometer: formData.startOdometer ? Number(formData.startOdometer) : undefined,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to create trip');
+      }
+
+      if (data.data?.trip) {
+        // Add new trip to the list
+        const newTrip = {
+          _id: data.data.trip._id || data.data.trip.id,
+          vehicleId: data.data.trip.vehicleId,
+          driverId: data.data.trip.driverId,
+          cargoWeight: data.data.trip.cargoWeight,
+          startRegion: data.data.trip.startRegion,
+          endRegion: data.data.trip.endRegion,
+          status: data.data.trip.status || 'Draft',
+          startOdometer: data.data.trip.startOdometer,
+          finalOdometer: data.data.trip.finalOdometer || null,
+          dispatchedAt: data.data.trip.dispatchedAt || null,
+          completedAt: data.data.trip.completedAt || null,
+        };
+
+        setTrips((prev) => [newTrip, ...prev]);
+        setTripModalOpen(false);
+      }
+    } catch (err) {
+      console.error('Error creating trip:', err);
+      throw err;
+    } finally {
+      setIsLoadingTrip(false);
+    }
   };
 
   const filtered = useMemo(() => {
@@ -320,7 +377,7 @@ function Trips() {
               {filtered.length > 0 ? (
                 visibleRows.map((t, idx) => (
                   <tr
-                    key={t.id}
+                    key={t._id || idx}
                     className={`hover:bg-muted/8 transition-colors ${idx % 2 === 0 ? 'bg-transparent' : 'bg-muted/[0.03]'}`}
                   >
                     <td className="px-5 py-4 text-muted font-mono text-center">{idx + 1}</td>
@@ -386,7 +443,7 @@ function Trips() {
       </div>
 
       {/* ── Trip Modal ── */}
-      <TripModal isOpen={tripModalOpen} onClose={() => setTripModalOpen(false)} onSubmit={handleAddTrip} />
+      <TripModal isOpen={tripModalOpen} onClose={() => setTripModalOpen(false)} onSubmit={handleAddTrip} isLoading={isLoadingTrip} />
     </div>
   );
 }

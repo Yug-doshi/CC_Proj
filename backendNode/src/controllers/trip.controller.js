@@ -7,18 +7,37 @@ import { Driver } from "../models/driver.model.js";
 import { publishEvent } from "../utils/redis.js";
 import mongoose from "mongoose";
 
+const getAllTrips = asyncHandler(async (req, res) => {
+    const trips = await Trip.find()
+        .populate('vehicleId', 'name plateNumber odometer status')
+        .populate('driverId', 'name email phone AvailabilityStatus')
+        .sort({ createdAt: -1 });
+
+    res.status(200).json(
+        new ApiResponse(200, { trips }, "Trips fetched successfully")
+    );
+});
+
 const createNewTrip = asyncHandler(async (req, res) => {
     const { vehicleId, driverId, cargoWeight, startRegion, endRegion, startOdometer } = req.body;
 
     if (!vehicleId || !driverId || !cargoWeight || !startRegion || !endRegion) {
-        throw new ApiError(400, "All fields are required");
+        throw new ApiError(400, "vehicleId, driverId, cargoWeight, startRegion, and endRegion are required");
     }
 
     const session = await mongoose.startSession();
     session.startTransaction();
 
     try {
-        const vehicle = await Vehicle.findById(vehicleId).session(session);
+        // Handle vehicleId - could be ObjectId or name string
+        let vehicle;
+        if (mongoose.Types.ObjectId.isValid(vehicleId)) {
+            vehicle = await Vehicle.findById(vehicleId).session(session);
+        } else {
+            // Try to find by name
+            vehicle = await Vehicle.findOne({ name: vehicleId }).session(session);
+        }
+
         if (!vehicle) {
             throw new ApiError(404, "Vehicle not found");
         }
@@ -34,7 +53,15 @@ const createNewTrip = asyncHandler(async (req, res) => {
             );
         }
 
-        const driver = await Driver.findById(driverId).session(session);
+        // Handle driverId - could be ObjectId or name string
+        let driver;
+        if (mongoose.Types.ObjectId.isValid(driverId)) {
+            driver = await Driver.findById(driverId).session(session);
+        } else {
+            // Try to find by name
+            driver = await Driver.findOne({ name: driverId }).session(session);
+        }
+
         if (!driver) {
             throw new ApiError(404, "Driver not found");
         }
@@ -50,8 +77,8 @@ const createNewTrip = asyncHandler(async (req, res) => {
         const [trip] = await Trip.create(
             [
                 {
-                    vehicleId,
-                    driverId,
+                    vehicleId: vehicle._id,
+                    driverId: driver._id,
                     cargoWeight,
                     startRegion,
                     endRegion,
@@ -203,6 +230,7 @@ const cancelTrip = asyncHandler(async (req, res) => {
 });
 
 export {
+    getAllTrips,
     createNewTrip,
     dispatchTrip,
     completeTrip,

@@ -30,6 +30,8 @@ const registerUser = asyncHandler(async (req, res) => {
         password,
     } = req.body;
 
+    console.log("Registration attempt:", { name, email, role, hasPassword: !!password });
+
     if (
         [name, email, role, password].some(
             (field) => !field || field.trim() === ""
@@ -55,6 +57,7 @@ const registerUser = asyncHandler(async (req, res) => {
         image_url = image.url;
     }
 
+    console.log("Creating user in database...");
     const user = await User.create({
         name,
         email,
@@ -62,6 +65,8 @@ const registerUser = asyncHandler(async (req, res) => {
         role,
         image: image_url,
     });
+
+    console.log("User created successfully:", user._id);
 
     const createdUser = await User.findById(user._id).select(
         "-password -refreshToken"

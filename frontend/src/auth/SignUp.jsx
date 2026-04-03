@@ -1,9 +1,13 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useUser } from '../context/UserContext';
 
 const ROLES = ['Fleet Manager', 'Dispatcher', 'Safety Officer', 'Financial Analyst'];
+const API_URL = 'http://localhost:5000';
 
 function SignUp() {
+  const navigate = useNavigate();
+  const { login } = useUser();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -14,6 +18,8 @@ function SignUp() {
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
 
   const validate = () => {
     const newErrors = {};
@@ -49,20 +55,63 @@ function SignUp() {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
-    // TODO: Call signup API
-    console.log('SignUp payload:', {
-      name: formData.name,
-      email: formData.email,
-      password: formData.password,
-      role: formData.role,
-    });
+    
+    setIsLoading(true);
+    setErrors({});
+    setSuccessMessage('');
+
+    try {
+      const response = await fetch(`${API_URL}/api/users/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          name: formData.name,
+          email: formData.email,
+          password: formData.password,
+          role: formData.role,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setErrors({ submit: data.message || 'Registration failed' });
+        console.error('Registration error:', data);
+        return;
+      }
+
+      // Update user context with new user data
+      const userData = {
+        name: formData.name,
+        email: formData.email,
+        role: formData.role,
+        image: null,
+        createdAt: new Date().toISOString(),
+      };
+      login(userData);
+
+      setSuccessMessage('✅ Account created successfully! Redirecting...');
+      console.log('User registered:', data);
+      
+      setTimeout(() => {
+        navigate('/');
+      }, 1500);
+    } catch (error) {
+      console.error('Signup error:', error);
+      setErrors({ submit: error.message || 'An error occurred during registration' });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -81,6 +130,20 @@ function SignUp() {
 
         {/* Card */}
         <div className="bg-primary/80 backdrop-blur-sm border border-secondary rounded-2xl p-8 shadow-xl">
+          {/* Success Message */}
+          {successMessage && (
+            <div className="mb-4 p-3 bg-green-500/20 border border-green-500 text-green-300 rounded-lg text-sm">
+              {successMessage}
+            </div>
+          )}
+
+          {/* Error Message */}
+          {errors.submit && (
+            <div className="mb-4 p-3 bg-red-500/20 border border-red-500 text-red-300 rounded-lg text-sm">
+              {errors.submit}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Name */}
             <div>
@@ -229,9 +292,14 @@ function SignUp() {
             {/* Submit */}
             <button
               type="submit"
-              className="w-full py-2.5 bg-secondary hover:bg-secondary/90 text-accent font-semibold rounded-lg transition focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-transparent"
+              disabled={isLoading}
+              className={`w-full py-2.5 font-semibold rounded-lg transition focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-transparent ${
+                isLoading
+                  ? 'bg-gray-500 cursor-not-allowed text-gray-400'
+                  : 'bg-secondary hover:bg-secondary/90 text-accent'
+              }`}
             >
-              Create Account
+              {isLoading ? 'Creating Account...' : 'Create Account'}
             </button>
           </form>
 

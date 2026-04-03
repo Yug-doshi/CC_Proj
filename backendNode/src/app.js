@@ -22,10 +22,30 @@ import maintenanceRouter from "./routes/maintenance.routes.js";
 import expenseRouter from "./routes/expense.routes.js";
 import analyticsRouter from "./routes/analytics.routes.js";
 
+// Root route
+app.get("/", (req, res) => {
+    res.status(200).json({ message: "Welcome to FleetFlow API", status: "active" });
+});
+
 app.use("/api/users", userRouter);
 app.use("/api/trips", tripRouter);
 app.use("/api/maintenance", maintenanceRouter);
 app.use("/api/expenses", expenseRouter);
 app.use("/api/analytics", analyticsRouter);
+
+// Error handling middleware
+app.use((err, req, res, next) => {
+    const statusCode = err.statusCode || 500;
+    const message = err.message || "Internal Server Error";
+    
+    console.error(`[Error] ${statusCode}: ${message}`);
+    
+    res.status(statusCode).json({
+        success: false,
+        statusCode: statusCode,
+        message: message,
+        errors: err.errors || [],
+    });
+});
 
 export { app };

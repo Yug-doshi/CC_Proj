@@ -19,6 +19,7 @@ const userSchema = new Schema(
         },
         password: {
             type: String,
+            required: true,
         },
         role: {
             type: String,
@@ -37,8 +38,10 @@ const userSchema = new Schema(
     { timestamps: true }
 );
 
-userSchema.pre("save", async function (next) {
-    if (!this.password || !this.isModified("password")) return;
+userSchema.pre("save", async function () {
+    if (!this.password || !this.isModified("password")) {
+        return;
+    }
     this.password = await bcrypt.hash(this.password, 10);
 });
 
